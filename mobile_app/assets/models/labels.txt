@@ -1,0 +1,5 @@
+person
+motorbike
+helmet
+no-helmet
+license-plate

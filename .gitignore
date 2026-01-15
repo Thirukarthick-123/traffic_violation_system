@@ -1,0 +1,52 @@
+# Miscellaneous
+*.class
+*.log
+*.lock
+*.webp
+
+# IntelliJ / VSCode
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+
+# Flutter / Dart
+doc/api/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+.pub-cache/
+.pub/
+
+# Android
+**/android/local.properties
+**/android/.gradle
+**/android/app/build/
+**/android/app/release/
+
+# Python / Laptop Server
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+.env
+.venv
+pip-log.txt
+dist/
+build/
+*.egg-info/
+
+# Project Specific
+mobile_app/.env
+laptop_server/uploads/
+laptop_server/models/
+traffic_violation_system.isar
+mobile_app/assets/models/mobilenet.tflite
+mobile_app/assets/models/labels_mobilenet.txt
+
+# Artifacts
+brain/
