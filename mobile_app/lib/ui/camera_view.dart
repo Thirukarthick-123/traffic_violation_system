@@ -26,6 +26,7 @@ class _CameraViewState extends State<CameraView> {
   double? _imageHeight;
   
   DateTime _lastViolationTime = DateTime.fromMillisecondsSinceEpoch(0);
+  int _violationFrameCount = 0; // To track stability of detection
 
   @override
 
@@ -46,7 +47,7 @@ class _CameraViewState extends State<CameraView> {
 
     _controller = CameraController(
       firstCamera,
-      ResolutionPreset.medium,
+      ResolutionPreset.medium, // Balanced for FPS & ML Performance (480p/720p)
       enableAudio: false,
       imageFormatGroup: ImageFormatGroup.yuv420,
     );
@@ -58,51 +59,68 @@ class _CameraViewState extends State<CameraView> {
       _isInit = true;
     });
 
-    _controller?.startImageStream((CameraImage img) {
+    // Start the stream
+    _startStream();
+  }
+
+  void _startStream() {
+      int frameCounter = 0;
+      _controller?.startImageStream((CameraImage img) {
+         frameCounter++;
+         if (frameCounter % 3 != 0) return; // Throttling: Process every 3rd frame
+
         if (!_isDetecting) {
             _isDetecting = true;
             _imageWidth = img.width.toDouble();
             _imageHeight = img.height.toDouble();
             
-            AIService.runDetection(img).then((recognitions) async {
+            AIService.runDetection(img).then((recognitions) {
                if(mounted) {
-                   // DEBUG: Print everything BEFORE filter
-                   if (recognitions != null && recognitions.isNotEmpty) {
-                      print("RAW RECOGNITIONS: $recognitions");
-                   }
-
-                   // 1. FILTER: (DISABLED AGAIN TO RESTORE FUNCTIONALITY)
-                   // We will show EVERYTHING the AI sees to prove it works.
+                   // 1. STRICT TRAFFIC FILTER
+                   final validLabels = {
+                      'person', 'bicycle', 'car', 'motorcycle', 'motorbike', 'scooter',
+                      'bus', 'truck', 'van', 'suv',
+                      'traffic light', 'stop sign', 
+                      'cell phone', 'mobile phone', 'phone',
+                      'backpack', 'helmet', 'hat'
+                   };
                    
                    List<dynamic> filteredRecognitions = [];
                    if (recognitions != null) {
-                      filteredRecognitions = recognitions; // PASS EVERYTHING
+                      filteredRecognitions = recognitions.where((r) {
+                          var rawLabel = r['detectedClass'] ?? r['label'];
+                          String label = rawLabel.toString().trim().toLowerCase();
+                          return validLabels.contains(label); 
+                      }).toList();
                    }
 
-
-
-
-
+                   // 2. Update UI
                    setState(() {
                        _recognitions = filteredRecognitions;
                    });
                    
-                   // DEBUG PRINT
+                   // 3. ROBUST VIOLATION CHECK
                    if (filteredRecognitions.isNotEmpty) {
-                      print("TRAFFIC OBJECTS: $filteredRecognitions");
-                   }
-
-                   // 2. CHECK VIOLATION on filtered list
-                   if (filteredRecognitions.isNotEmpty) {
-                     String? violationType = ViolationLogic.checkViolation(filteredRecognitions);
-                     if (violationType != null) {
-                        final now = DateTime.now();
-                        // Throttle: Only capture once every 5 seconds
-                        if (now.difference(_lastViolationTime).inSeconds > 5) {
-                          _lastViolationTime = now;
-                          // Run capture on separate thread/async to not block UI
-                          _captureEvidence(violationType);
+                     // Returns a list of violations now
+                     List<String> violations = ViolationLogic.checkViolation(filteredRecognitions);
+                     
+                     if (violations.isNotEmpty) {
+                        _violationFrameCount++;
+                        
+                        // REQUIRE 5 CONSECUTIVE FRAMES (~1.0s depending on FPS) to confirm
+                        if (_violationFrameCount >= 5) {
+                             // Combine violations, e.g. "TRIPLE_RIDING_DETECTED + NO_HELMET_DETECTED"
+                             String combinedViolation = violations.join(" + ");
+                             
+                             if (DateTime.now().difference(_lastViolationTime).inSeconds > 5) {
+                                _lastViolationTime = DateTime.now();
+                                _violationFrameCount = 0;
+                                _captureEvidence(combinedViolation);
+                             }
                         }
+                     } else {
+                        // Reset if no violation found in this frame
+                        _violationFrameCount = 0;
                      }
                    }
                }
@@ -170,32 +188,6 @@ class _CameraViewState extends State<CameraView> {
     return await Geolocator.getCurrentPosition();
   }
 
-  
-  void _startStream() {
-      _controller?.startImageStream((CameraImage img) {
-        if (!_isDetecting) {
-            _isDetecting = true;
-            _imageWidth = img.width.toDouble();
-            _imageHeight = img.height.toDouble();
-            AIService.runDetection(img).then((recognitions) {
-               if(mounted) {
-                   setState(() {
-                       _recognitions = recognitions;
-                   });
-                   if (recognitions != null) {
-                     String? v = ViolationLogic.checkViolation(recognitions);
-                     if (v != null && DateTime.now().difference(_lastViolationTime).inSeconds > 5) {
-                        _lastViolationTime = DateTime.now();
-                        _captureEvidence(v);
-                     }
-                   }
-               }
-               _isDetecting = false;
-            });
-        }
-    });
-  }
-
   @override
   void dispose() {
     _controller?.dispose();
@@ -228,20 +220,27 @@ class _CameraViewState extends State<CameraView> {
           )
         ],
       ),
-      body: Stack(
-        children: [
-          CameraPreview(_controller!),
-          DetectorWidget(
-              results: _recognitions,
-              previewH: _imageHeight?.toInt() ?? 0,
-              previewW: _imageWidth?.toInt() ?? 0,
-              screenH: screen.height,
-              screenW: screen.width,
+      body: Center(
+        child: AspectRatio(
+          aspectRatio: _controller!.value.aspectRatio,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return Stack(
+                children: [
+                  CameraPreview(_controller!),
+                  DetectorWidget(
+                      results: _recognitions,
+                      previewH: _imageHeight?.toInt() ?? 0,
+                      previewW: _imageWidth?.toInt() ?? 0,
+                      screenH: constraints.maxHeight,
+                      screenW: constraints.maxWidth,
+                  ),
+                ],
+              );
+            }
           ),
-        ],
+        ),
       ),
     );
   }
-
 }
-

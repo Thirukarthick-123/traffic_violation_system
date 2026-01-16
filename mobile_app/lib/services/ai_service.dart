@@ -9,10 +9,13 @@ class AIService {
       String? res = await Tflite.loadModel(
         model: "assets/models/mobilenet.tflite",
         labels: "assets/models/labels_mobilenet.txt",
-        numThreads: 1, // Start with 1 for stability
+        numThreads: 4, // 4 Threads is safe for CPU and faster than 1
         isAsset: true,
-        useGpuDelegate: false,
+        useGpuDelegate: false, // Keep False to prevent crash
       );
+
+
+
 
       print("Model Loaded: $res");
       isModelLoaded = true;
@@ -36,9 +39,12 @@ class AIService {
       imageWidth: img.width,
       imageMean: 127.5, 
       imageStd: 127.5, 
-      numResultsPerClass: 3,
-      threshold: 0.1, 
+      numResultsPerClass: 5, // Reduced from 10 to avoid box clutter
+      threshold: 0.45, // Higher confidence to filter weak/false detections
     );
+
+
+
 
 
 

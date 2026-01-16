@@ -27,8 +27,8 @@ class DetectorWidget extends StatelessWidget {
         var w = res["rect"]["w"];
         var y = res["rect"]["y"];
         var h = res["rect"]["h"];
-        String label = res["detectedClass"];
-        double score = res["confidenceInClass"];
+        String label = res["detectedClass"] ?? res["label"] ?? "Unknown";
+        double score = res["confidenceInClass"] ?? res["confidence"] ?? 0.0;
 
         // Adjust coordinates to screen size
         // Assuming CameraPreview covers the screen (BoxFit.cover) or similar
